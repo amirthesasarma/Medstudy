@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>MedStudy PWA — Doctor's Personal Study App</title>
+<meta name="description" content="Offline personal spaced-repetition study app for Android (single-file PWA-ready).">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%2306b6d4'/><text x='50' y='57' font-size='42' text-anchor='middle' font-family='Arial' fill='white'>M</text></svg>">
+<style>
+  :root{--bg:#071227;--card:#071a2a;--muted:#98a6b8;--accent:#06b6d4}
+  html,body{height:100%;margin:0;font-family:system-ui,Roboto,Arial;background:linear-gradient(180deg,#021021 0%,#041a27 100%);color:#e6f3f8}
+  .app{max-width:980px;margin:0 auto;padding:14px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  h1{margin:0;font-size:18px}
+  .small{font-size:12px;color:var(--muted)}
+  .card{background:rgba(255,255,255,0.03);padding:12px;border-radius:12px;margin-top:12px;box-shadow:0 8px 20px rgba(0,0,0,0.6)}
+  input,select,textarea,button{font-size:14px;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.05);background:transparent;color:inherit}
+  textarea{min-height:64px}
+  .row{display:flex;gap:8px;align-items:center}
+  .list{max-height:320px;overflow:auto;padding:6px;border-radius:8px;background:linear-gradient(180deg, rgba(255,255,255,0.008), transparent)}
+  .item{padding:8px;border-radius:8px;margin-bottom:6px;background:rgba(255,255,255,0.02);display:flex;justify-content:space-between;align-items:flex-start}
+  .chip{background:rgba(255,255,255,0.03);padding:6px;border-radius:999px;font-size:12px}
+  canvas{width:100%;height:120px;border-radius:8px;background:transparent}
+  footer{font-size:12px;color:var(--muted);text-align:center;padding:12px}
+  .danger{background:#ffb4b4;color:#5a0000}
+  .success{background:#b6f5d1;color:#0a3b19}
+  @media(min-width:780px){ .two{display:grid;grid-template-columns:1fr 340px;gap:12px} }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <h1>MedStudy PWA — Doctor</h1>
+      <div class="small">Personal offline study app — Major → Chapter → Topic • Spaced repetition</div>
+    </div>
+    <div class="small" id="installHint">PWA: Installing requires secure origin (HTTPS). See notes below.</div>
+  </header>
+
+  <div class="two">
+    <main>
+      <section class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div class="small">Today's pick</div>
+            <div id="todayTitle" style="font-weight:700">—</div>
+            <div class="small" id="todayMeta">—</div>
+          </div>
+          <div style="text-align:right">
+            <div class="small">Count</div>
+            <div id="todayCount" style="font-weight:700">0</div>
+            <div style="margin-top:10px">
+              <button id="studyNowBtn">Get picks</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+          <label class="small">Pick:</label>
+          <select id="pickCount">
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option>
+          </select>
+          <button id="randomPickBtn" class="chip">Random unscheduled</button>
+          <button id="installBtn" class="chip">Install PWA</button>
+        </div>
+      </section>
+
+      <section class="card" id="editor">
+        <div class="small">Add Major → Chapter → Topic</div>
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+          <input id="majorName" placeholder="Major (e.g., Medicine)" style="flex:1"/>
+          <input id="chapterName" placeholder="Chapter (e.g., Cardiology)" style="flex:1"/>
+          <input id="topicName" placeholder="Topic (e.g., Heart failure)" style="flex:1"/>
+        </div>
+        <div style="margin-top:8px;display:flex;gap:8px">
+          <textarea id="topicNotes" placeholder="Short notes (optional)" style="flex:1"></textarea>
+          <div style="min-width:180px">
+            <div class="small">Intervals (days)</div>
+            <input id="int1" value="7" placeholder="7" />
+            <input id="int2" value="30" placeholder="30" />
+            <input id="int3" value="120" placeholder="120" />
+            <div style="height:8px"></div>
+            <button id="addTopicBtn">Add topic</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><div class="small">Search</div><input id="searchBox" placeholder="Search topics" /></div>
+          <div style="text-align:right">
+            <div class="small">Export / Import</div>
+            <div style="display:flex;gap:6px;margin-top:6px">
+              <button id="exportBtn">Export JSON</button>
+              <input id="importFile" type="file" accept=".json" />
+            </div>
+          </div>
+        </div>
+        <div style="height:8px"></div>
+        <div class="list" id="topicList"></div>
+      </section>
+    </main>
+
+    <aside>
+      <section class="card">
+        <div class="small">Stats</div>
+        <div style="margin-top:8px">
+          <div id="statDue" style="font-weight:700">Due: 0</div>
+          <div id="statTotal" class="small">Total topics: 0</div>
+          <div style="height:8px"></div>
+          <div class="small">Streak</div>
+          <div id="streak" style="font-weight:700">0</div>
+        </div>
+        <div style="height:10px"></div>
+        <canvas id="chart"></canvas>
+      </section>
+
+      <section class="card">
+        <div class="small">Session</div>
+        <div style="height:8px"></div>
+        <div class="list" id="sessionList"></div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="markStudiedAll" class="success">Mark all studied</button>
+          <button id="skipAll" class="danger">Skip all</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="small">Notes & Limitations</div>
+        <ul class="small">
+          <li>Best PWA install & notifications: serve this file over HTTPS (GitHub Pages or local server) or wrap it as a WebView APK.</li>
+          <li>When opened from file://, core functionality works but full service-worker features may be restricted.</li>
+          <li>I can help publish this to GitHub Pages or create an APK if you want native alarms/notifications.</li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+
+  <footer class="small">MedStudy PWA — local only on your phone • Data saved in your browser (localStorage)</footer>
+</div>
+
+<script>
+/* ---------- App / DB ---------- */
+const DB_KEY = 'medstudy_pwa_db_v1';
+const todayDate = () => new Date().toISOString().slice(0,10);
+const addDays = (d, days) => { const dt = new Date(d); dt.setDate(dt.getDate()+days); return dt.toISOString(); };
+
+function loadDB(){ try{ const s=localStorage.getItem(DB_KEY); if(!s) { const seed={ topics: [], meta:{ lastStreakDate:null, streak:0 } }; localStorage.setItem(DB_KEY, JSON.stringify(seed)); return seed;} return JSON.parse(s);}catch(e){ localStorage.removeItem(DB_KEY); return loadDB(); } }
+function saveDB(db){ localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+
+let DB = loadDB();
+let session = [];
+/* ---------- DOM refs ---------- */
+const el = id => document.getElementById(id);
+const topicList = el('topicList'), sessionList = el('sessionList'), chart = el('chart');
+const todayTitle = el('todayTitle'), todayMeta = el('todayMeta'), todayCount = el('todayCount');
+/* ---------- Render ---------- */
+function renderTopics(filter=''){
+  topicList.innerHTML = ''; const q=filter.trim().toLowerCase();
+  const sorted = [...DB.topics].sort((a,b)=> (a.major+b.chapter+a.title).localeCompare(b.major+b.chapter+b.title));
+  for(const t of sorted){
+    if(q && !(t.title+' '+t.chapter+' '+t.major+' '+(t.notes||'')).toLowerCase().includes(q)) continue;
+    const div = document.createElement('div'); div.className='item';
+    div.innerHTML = `<div>
+      <div style="font-weight:700">${escapeHtml(t.title)}</div>
+      <div class="small">${escapeHtml(t.major)} › ${escapeHtml(t.chapter)} • next: ${t.nextDue? new Date(t.nextDue).toLocaleDateString() : '—'}</div>
+      <div class="small" style="margin-top:6px">${escapeHtml((t.notes||'').slice(0,140))}</div>
+    </div>
+    <div style="text-align:right">
+      <div class="small">stage:${t.stage||0}</div>
+      <div style="height:6px"></div>
+      <div style="display:flex;gap:6px">
+        <button data-id="${t.id}" class="openBtn">Open</button>
+        <button data-id="${t.id}" class="studyBtn">Study</button>
+        <button data-id="${t.id}" class="skipBtn">Skip</button>
+        <button data-id="${t.id}" class="delBtn danger">Delete</button>
+      </div>
+    </div>`;
+    topicList.appendChild(div);
+  }
+}
+
+function renderSession(){
+  sessionList.innerHTML=''; if(session.length===0){ sessionList.innerHTML='<div class="small">No items in session.</div>'; return; }
+  for(const t of session){
+    const div = document.createElement('div'); div.className='item';
+    div.innerHTML = `<div>
+      <div style="font-weight:700">${escapeHtml(t.title)}</div>
+      <div class="small">${escapeHtml(t.major)} › ${escapeHtml(t.chapter)} • next: ${t.nextDue? new Date(t.nextDue).toLocaleDateString(): '—'}</div>
+      <div class="small" style="margin-top:6px">${escapeHtml((t.notes||'').slice(0,120))}</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <button class="markBtn" data-id="${t.id}">Mark studied</button>
+      <button class="skipBtn" data-id="${t.id}">Skip</button>
+    </div>`;
+    sessionList.appendChild(div);
+  }
+}
+
+function updateTodayPickInfo(){
+  const due = DB.topics.filter(t=> t.nextDue && new Date(t.nextDue) <= new Date());
+  const pickN = parseInt(el('pickCount').value||1);
+  todayCount.textContent = Math.min(pickN, due.length || 0) || 0;
+  if(due.length>0){ todayTitle.textContent = due[0].title; todayMeta.textContent = `${due[0].major} › ${due[0].chapter} • due ${new Date(due[0].nextDue).toLocaleDateString()}`; }
+  else { todayTitle.textContent='No due topics — add or random pick'; todayMeta.textContent='—'; }
+  el('statDue').textContent = `Due: ${due.length}`; el('statTotal').textContent = `Total topics: ${DB.topics.length}`; el('streak').textContent = DB.meta.streak || 0;
+  drawChart();
+}
+
+function drawChart(){
+  const ctx = chart.getContext('2d'); const W = chart.width = chart.clientWidth * devicePixelRatio; const H = chart.height = chart.clientHeight * devicePixelRatio;
+  ctx.clearRect(0,0,W,H);
+  const now = new Date(); const arr = new Array(7).fill(0); const labels=[];
+  for(let i=6;i>=0;i--){ const d=new Date(now); d.setDate(now.getDate()-i); const key=d.toISOString().slice(0,10); labels.push(key.slice(5)); DB.topics.forEach(t=> (t.history||[]).forEach(h=>{ if(h.ts.slice(0,10)===key) arr[6-i]++; })); }
+  const max = Math.max(...arr,1); const pad=10*devicePixelRatio; const barW=(W-pad*2)/arr.length*0.6;
+  arr.forEach((v,i)=>{ const x=pad + i*((W-pad*2)/arr.length) + ((W-arr.length*((W-pad*2)/arr.length))/2); const h=(H-pad*2)*(v/max); ctx.fillStyle='#06b6d4'; ctx.fillRect(x,H-pad-h,barW,h); ctx.fillStyle='#bfeff6'; ctx.font=`${12*devicePixelRatio}px sans-serif`; ctx.fillText(String(v),x,H-pad-h-6); ctx.fillStyle='#94a3b8'; ctx.fillText(labels[i],x,H-pad+14); });
+}
+
+/* ---------- Core logic ---------- */
+function getDueTopics(){ return DB.topics.filter(t=> t.nextDue && new Date(t.nextDue) <= new Date()); }
+function getUnscheduled(){ return DB.topics.filter(t=> !t.nextDue); }
+
+function pickN(n){
+  const due = getDueTopics().sort((a,b)=> new Date(a.nextDue)-new Date(b.nextDue));
+  const picks = []; for(const d of due){ if(picks.length<n) picks.push(d); }
+  if(picks.length<n){ const uns = getUnscheduled(); while(picks.length<n && uns.length>0){ picks.push(uns.splice(Math.floor(Math.random()*uns.length),1)[0]); } }
+  session = picks; renderSession(); updateTodayPickInfo();
+}
+
+function createTopic(major,chapter,title,notes,intervals){
+  if(!title || !major || !chapter){ alert('Major, Chapter and Topic required'); return; }
+  const id = 't_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
+  const topic = { id, major, chapter, title, notes, intervals, stage:0, nextDue:null, history:[] };
+  DB.topics.push(topic); saveDB(DB); renderTopics(); updateTodayPickInfo();
+  el('topicName').value=''; el('topicNotes').value='';
+}
+
+function markStudied(id, options={}){
+  const t = DB.topics.find(x=>x.id===id); if(!t) return;
+  let idx = typeof options.chooseIntervalIndex === 'number' ? options.chooseIntervalIndex : (t.stage || 0);
+  if(idx >= (t.intervals||[]).length) idx = (t.intervals||[]).length-1;
+  const days = (t.intervals && t.intervals[idx]) || 30;
+  t.nextDue = addDays(new Date(), days);
+  t.stage = Math.min((t.stage||0)+1, (t.intervals||[]).length-1);
+  t.history = t.history || []; t.history.push({ ts: new Date().toISOString(), usedInterval: days, action:'studied' });
+  saveDB(DB);
+  // streak
+  const last = DB.meta.lastStreakDate;
+  if(last !== todayDate()){
+    const y = new Date(); y.setDate(y.getDate()-1); const ystr = y.toISOString().slice(0,10);
+    if(last === ystr) DB.meta.streak = (DB.meta.streak||0)+1; else DB.meta.streak = 1;
+    DB.meta.lastStreakDate = todayDate(); saveDB(DB);
+  }
+  // notify
+  showStudyNotification(t.title, `Scheduled next in ${days} days`);
+  session = session.filter(s=>s.id!==id); renderSession(); renderTopics(el('searchBox').value); updateTodayPickInfo();
+}
+
+function skipTopic(id, postponeDays=2){
+  const t = DB.topics.find(x=>x.id===id); if(!t) return;
+  const next = addDays(new Date(), postponeDays);
+  t.nextDue = next; t.history = t.history || []; t.history.push({ ts: new Date().toISOString(), action:'skipped', postponeDays }); saveDB(DB);
+  session = session.filter(s=>s.id!==id); renderSession(); renderTopics(el('searchBox').value); updateTodayPickInfo();
+}
+
+/* ---------- Export / Import ---------- */
+function exportDB(){
+  const data = JSON.stringify(DB,null,2); const blob = new Blob([data],{type:'application/json'}); const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='medstudy_export.json'; a.click(); URL.revokeObjectURL(url);
+}
+function importFile(file){
+  const r = new FileReader(); r.onload = e => { try { const content = JSON.parse(e.target.result); if(!content.topics) throw new Error('Invalid file'); DB = content; saveDB(DB); renderTopics(); updateTodayPickInfo(); alert('Imported'); } catch(err){ alert('Import failed: '+err.message); } }; r.readAsText(file);
+}
+
+/* ---------- Events ---------- */
+document.addEventListener('click', (ev) => {
+  const t = ev.target;
+  if(t.matches('#addTopicBtn')){
+    const intervals = [parseInt(el('int1').value||7), parseInt(el('int2').value||30), parseInt(el('int3').value||120)].filter(n=>Number.isFinite(n)&&n>0);
+    createTopic(el('majorName').value||'General', el('chapterName').value||'Misc', el('topicName').value, el('topicNotes').value, intervals);
+  }
+  if(t.matches('#exportBtn')) exportDB();
+  if(t.matches('#studyNowBtn')) pickN(parseInt(el('pickCount').value||1));
+  if(t.matches('#randomPickBtn')){ session=[]; const uns=getUnscheduled(); const n=parseInt(el('pickCount').value||1); while(session.length<n && uns.length>0) session.push(uns.splice(Math.floor(Math.random()*uns.length),1)[0]); renderSession(); }
+  if(t.matches('.studyBtn')){ const id=t.dataset.id; const top=DB.topics.find(x=>x.id===id); if(top){ session.unshift(top); renderSession(); } }
+  if(t.matches('.openBtn')){ const id=t.dataset.id; const top=DB.topics.find(x=>x.id===id); if(top){ alert(`Title: ${top.title}\nMajor: ${top.major}\nChapter: ${top.chapter}\nIntervals: ${top.intervals.join(', ')}\n\nNotes:\n${top.notes||''}`); } }
+  if(t.matches('.delBtn')){ if(!confirm('Delete topic?')) return; const id=t.dataset.id; DB.topics = DB.topics.filter(x=>x.id!==id); saveDB(DB); renderTopics(); updateTodayPickInfo(); }
+  if(t.matches('.markBtn')){ const id=t.dataset.id; const top=DB.topics.find(x=>x.id===id); let choice=null; if(top.intervals && top.intervals.length>1){ const pick = prompt('Choose interval index (1=first,2=second...). Leave empty for default.'); if(pick) choice = parseInt(pick)-1; } markStudied(id,{chooseIntervalIndex:choice}); }
+  if(t.matches('.skipBtn')){ const id=t.dataset.id; const days=parseInt(prompt('Postpone for how many days?', '2')||'2'); skipTopic(id, days); }
+  if(t.matches('#markStudiedAll')){ for(const s of [...session]) markStudied(s.id); }
+  if(t.matches('#skipAll')){ const days = parseInt(prompt('Postpone all for how many days?','2')||'2'); for(const s of [...session]) skipTopic(s.id, days); }
+  if(t.matches('#exportBtn')) exportDB();
+  if(t.matches('#installBtn')) triggerInstall();
+});
+
+el('importFile').addEventListener('change', (e)=> { const f=e.target.files[0]; if(f) importFile(f); });
+el('searchBox').addEventListener('input', (e)=> renderTopics(e.target.value));
+
+/* ---------- Init ---------- */
+renderTopics(); updateTodayPickInfo(); renderSession();
+
+/* ---------- Simple notification (request permission) ---------- */
+async function askNotificationPermission(){
+  if(!('Notification' in window)) return false;
+  if(Notification.permission === 'granted') return true;
+  if(Notification.permission === 'denied') return false;
+  try{
+    const p = await Notification.requestPermission();
+    return p === 'granted';
+  }catch(e){ return false; }
+}
+async function showStudyNotification(title, body){
+  if(!('Notification' in window)) return;
+  if(Notification.permission !== 'granted') return;
+  try{
+    // show via service worker if available, otherwise show simple Notification
+    if(navigator.serviceWorker && navigator.serviceWorker.controller){
+      navigator.serviceWorker.ready.then(reg => reg.showNotification(title, { body, tag:'medstudy', icon: location.origin + '/favicon.ico' })).catch(()=> new Notification(title, { body }));
+    } else {
+      new Notification(title, { body });
+    }
+  }catch(e){ console.warn('notify',e); }
+}
+// ask permission on first load
+askNotificationPermission();
+
+/* ---------- PWA: manifest + service worker injection (single-file friendly) ---------- */
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e; el('installBtn').style.display='inline-block'; });
+
+async function triggerInstall(){
+  if(deferredInstallPrompt){
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    if(choice.outcome === 'accepted') alert('App installed'); else alert('Install dismissed');
+    deferredInstallPrompt = null;
+    el('installBtn').style.display='none';
+    return;
+  }
+  alert('If install prompt did not appear, please host this file over HTTPS (or use a local server) and open it there to enable full PWA install.');
+}
+
+/* create a manifest and register a service worker from blobs so we keep one-file */
+(async function setupPWA(){
+  try{
+    // create manifest blob
+    const manifest = {
+      name: "MedStudy (Doctor)",
+      short_name: "MedStudy",
+      start_url: ".",
+      display: "standalone",
+      background_color: "#071a27",
+      theme_color: "#06b6d4",
+      icons: [
+        { src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%2306b6d4'/%3E%3Ctext x='50' y='58' font-size='48' text-anchor='middle' font-family='Arial' fill='white'%3EM%3C/text%3E%3C/svg%3E", sizes:"100x100", type:"image/svg+xml" }
+      ]
+    };
+    const manBlob = new Blob([JSON.stringify(manifest)], {type:'application/json'});
+    const manURL = URL.createObjectURL(manBlob);
+    const link = document.createElement('link'); link.rel='manifest'; link.href = manURL; document.head.appendChild(link);
+
+    // service worker code
+    const swCode = `
+      self.addEventListener('install', event => { self.skipWaiting(); });
+      self.addEventListener('activate', event => { event.waitUntil(self.clients.claim()); });
+      self.addEventListener('notificationclick', event => { event.notification.close(); event.waitUntil(self.clients.matchAll().then(clients => { if(clients && clients.length) clients[0].focus(); }))});
+      self.addEventListener('fetch', event => {
+        // basic offline-first cache strategy for main shell
+        const url = new URL(event.request.url);
+        if(url.origin === location.origin){
+          event.respondWith(caches.open('medstudy-shell-v1').then(cache => cache.match(event.request).then(res => res || fetch(event.request).then(f => { cache.put(event.request, f.clone()); return f; }))).catch(()=>fetch(event.request)));
+        }
+      });
+    `;
+    const swBlob = new Blob([swCode], {type:'text/javascript'});
+    const swUrl = URL.createObjectURL(swBlob);
+    if('serviceWorker' in navigator){
+      try{
+        const reg = await navigator.serviceWorker.register(swUrl);
+        console.log('SW registered', reg);
+        el('installHint').textContent = 'PWA ready — if served over HTTPS you can install the app.';
+      }catch(err){
+        console.warn('SW register failed (may be file:// origin)', err);
+        el('installHint').textContent = 'Service worker not available on file:// — host on HTTPS for full PWA features.';
+      }
+    } else {
+      el('installHint').textContent = 'Service workers not supported in this browser.';
+    }
+  }catch(err){ console.error('pwa setup', err); }
+})();
+
+/* ---------- Helpers ---------- */
+function escapeHtml(s){ if(!s) return ''; return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+/* ---------- First-run demo if empty ---------- */
+if(DB.topics.length===0){
+  DB.topics.push({ id:'demo1', major:'Medicine', chapter:'Cardiology', title:'Heart Failure — overview', notes:'Pathophysiology, classification, basics of treatment', intervals:[7,30,120], stage:0, nextDue:new Date().toISOString(), history:[] });
+  DB.topics.push({ id:'demo2', major:'Medicine', chapter:'Endocrinology', title:'Hypothyroidism', notes:'Causes, diagnosis and levothyroxine dosing', intervals:[7,30,120], stage:0, nextDue:null, history:[] });
+  saveDB(DB); renderTopics(); updateTodayPickInfo();
+}
+</script>
+</body>
+</html>
